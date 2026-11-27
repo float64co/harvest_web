@@ -1,3 +1,4 @@
 {{#each items}}<button class="item" data-uid="{{uid}}">{{title}}<small>{{feed}} · {{date}}</small></button>{{/each}}
 {{#if note}}<p class="note">{{note}}</p>{{/if}}
-{{#if more}}<button class="older"{{#if loading}} disabled{{/if}}>Load older</button>{{/if}}
+{{#if appending}}<p class="note">Loading…</p>{{/if}}
+{{#if failed}}<button class="retry">Retry</button>{{/if}}

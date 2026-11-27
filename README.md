@@ -9,7 +9,8 @@ Flask, served by Tornado.
 
 ## Features
 
-- Feed groups and feeds, article list and article, side by side.
+- Feed groups and feeds, article list and article, side by side. The list and
+  search results load more as you scroll.
 - Search across all articles, live from three characters or on Enter.
 - Chat about the open article, with streaming Markdown replies, a **Summarize**
   button and a Play/Stop button. The pane can be dragged wider or narrower.

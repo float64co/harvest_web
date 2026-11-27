@@ -43,15 +43,28 @@ async function showFeeds() {
 
 /* ── article list ───────────────────────────────────────────────────────── */
 
-const list = { items: [], note: "", more: false, loading: false };
+// appending: fetching a further page. failed: it errored, so wait for Retry.
+const list = { items: [], note: "", more: false, appending: false, failed: false };
+const SCROLL_AHEAD_PX = 600; // fetch the next page this far before the end
 let listParams = {};
 let listPage = 1;
 let listRequest = 0;
 
 function drawList(changes) {
   Object.assign(list, changes);
+  const top = node("#list").scrollTop;
   view.articles.update(list);
+  node("#list").scrollTop = top; // redrawing must not move the reader
   markSelected();
+}
+
+// Infinite scroll. Searches page the same way, since listParams holds the term.
+function loadMoreIfNear() {
+  const el = node("#list");
+  if (!list.more || list.appending || list.failed || !el.clientHeight) return;
+  if (el.scrollHeight - el.scrollTop - el.clientHeight < SCROLL_AHEAD_PX) {
+    showList(listParams, listPage + 1);
+  }
 }
 
 function markSelected() {
@@ -64,11 +77,11 @@ async function showList(params, page = 1) {
   listParams = params;
   if (page === 1) {
     // While typing, leave the last results up until the new ones arrive.
-    drawList(params.q ? { more: false }
-                      : { items: [], note: "Loading…", more: false });
     node("#list").scrollTop = 0;
+    const reset = { more: false, appending: false, failed: false };
+    drawList(params.q ? reset : { ...reset, items: [], note: "Loading…" });
   } else {
-    drawList({ loading: true, note: "" });
+    drawList({ appending: true, failed: false, note: "" });
   }
   try {
     const data = await Vertex.get("api/articles", { ...params, page });
@@ -82,11 +95,13 @@ async function showList(params, page = 1) {
       .map((item) => ({ uid: item.uid, feed: item.feed, date: when(item.created),
                         title: item.title || "(untitled)" })));
     const empty = params.q ? "No matches." : "No articles.";
-    drawList({ items, more: data.more, loading: false,
+    drawList({ items, more: data.more, appending: false,
                note: items.length || data.more ? "" : empty });
+    loadMoreIfNear(); // a page of repeats may not have filled the pane
   } catch (error) {
     if (request !== listRequest) return;
-    drawList({ items: page === 1 ? [] : list.items, note: error.message, loading: false });
+    drawList({ items: page === 1 ? [] : list.items, note: error.message,
+               appending: false, failed: page > 1 });
   }
 }
 
@@ -176,7 +191,7 @@ function resetReader(title) {
   current = null;
   resetChat();
   V$("#ask").prop("hidden", true);
-  V$("#title").text(title);
+  V$("#title").text(title).toggleClass("loading", title === "Loading…");
   V$("#meta").empty();
   document.title = "harvest";
   blankFrame();
@@ -196,7 +211,7 @@ async function showArticle(uid) {
     const article = await Vertex.get(`api/articles/${encodeURIComponent(uid)}`);
     if (request !== articleRequest) return;
     current = article.uid;
-    V$("#title").text(article.title || "(untitled)");
+    V$("#title").text(article.title || "(untitled)").removeClass("loading");
     document.title = article.title || "harvest";
     mount("meta", node("#meta"), {
       feed: article.feed,
@@ -207,7 +222,7 @@ async function showArticle(uid) {
     showAsk();
     updateSend();
   } catch (error) {
-    if (request === articleRequest) V$("#title").text(error.message);
+    if (request === articleRequest) V$("#title").text(error.message).removeClass("loading");
   }
 }
 
@@ -509,7 +524,8 @@ function bindEvents() {
   V$("#feeds").on("click", ".source", function () { chooseSource(this); });
   V$("#list")
     .on("click", ".item", function () { openArticle(this.dataset.uid); })
-    .on("click", ".older", () => showList(listParams, listPage + 1));
+    .on("click", ".retry", () => showList(listParams, listPage + 1))
+    .on("scroll", loadMoreIfNear);
 
   // Enter searches at once, and runs the same term again to pick up new articles.
   V$("#search").on("submit", (event) => {

@@ -185,17 +185,22 @@ const BLANK_FRAME = `<!doctype html><meta name="color-scheme" content="dark">
 <style>html,body{background:#111}</style>`;
 $("content").srcdoc = BLANK_FRAME;
 
+// The article frame has its own document, so it needs the fonts by full URL.
+const FONT_DIR = new URL("static/fonts/", location.href).href;
+
 function frameDocument(article) {
   const body = article.content || article.summary || "(no content)";
   const isHTML = /<\/?[a-z][^>]*>/i.test(body);
   return `<!doctype html><meta charset="utf-8">
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; img-src http: https: data:; style-src 'unsafe-inline'">
+      content="default-src 'none'; img-src http: https: data:; style-src 'unsafe-inline' ${FONT_DIR}; font-src ${FONT_DIR}">
+<link rel="stylesheet" href="${FONT_DIR}fonts.css">
 <base href="${escapeHTML(article.url || "about:blank")}" target="_blank">
 <style>:root{color-scheme:dark}*{scrollbar-width:thin;scrollbar-color:#444 #111}
-body{background:#111;color:#ddd;font:20px/1.6 Georgia,serif;margin:16px;overflow-wrap:anywhere}
-a{color:#fff}img{max-width:100%;height:auto}pre{white-space:pre-wrap}.plain{white-space:pre-line}</style>
+body{background:#111;color:#ddd;font:20px/1.6 Newsreader,Georgia,serif;margin:16px;overflow-wrap:anywhere}
+a{color:#fff}img{max-width:100%;height:auto}pre{white-space:pre-wrap}.plain{white-space:pre-line}
+code,pre,kbd,samp{font-family:"Roboto Mono",ui-monospace,monospace}</style>
 ${isHTML ? body : `<div class="plain">${escapeHTML(body)}</div>`}`;
 }
 

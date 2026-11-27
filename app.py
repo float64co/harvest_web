@@ -117,6 +117,15 @@ def harvest_failed(error):
     return jsonify(message=f"harvest request failed: {error}"), 502
 
 
+@app.after_request
+def allow_frame_fonts(response):
+    # The sandboxed article frame has no origin, and browsers only give it
+    # fonts that are shared with any origin.
+    if request.path.startswith("/static/fonts/"):
+        response.headers["Access-Control-Allow-Origin"] = "*"
+    return response
+
+
 @app.get("/")
 def index():
     return app.send_static_file("index.html")

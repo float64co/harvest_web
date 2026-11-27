@@ -100,3 +100,4 @@ use your model, so think twice before changing `--host`.
 | `daymap.py`     | Sun position and the map as SVG                    |
 | `land.geojson`  | Natural Earth 1:110m land outlines (public domain) |
 | `static/`       | Page, styles, script and Markdown renderer         |
+| `static/fonts/` | Inter, Newsreader, Roboto Mono, Google Sans Flex (SIL OFL) |

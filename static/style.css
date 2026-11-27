@@ -1,0 +1,117 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100vh; background: #111; color: #ddd; font: 14px/1.4 system-ui, sans-serif; }
+#map { width: 100%; height: 50vw; }
+#map svg { display: block; width: 100%; height: 100%; }
+/* never pass off an out-of-date map as live */
+#mapbox.stale #map { opacity: .35; }
+#stale { display: none; position: absolute; top: 40px; left: 50%; margin: 0;
+         transform: translateX(-50%); background: #000; color: #fff; padding: 4px 10px; }
+#mapbox.stale #stale { display: block; }
+#mapbox { position: relative; }
+#clock { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 8px;
+         display: flex; flex-wrap: wrap; justify-content: space-around; gap: 4px 16px;
+         list-style: none; background: rgba(0, 0, 0, .6); color: #fff;
+         text-align: center; }
+#clock b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+body:not(:has(#sheet.down)) { overflow: hidden; }  /* no peeking at a covered map */
+/* The panes sit over the map and slide down to uncover it. */
+#sheet { position: absolute; top: 0; left: 0; right: 0; height: 100vh;
+         display: flex; flex-direction: column; background: #111;
+         transition: top .3s, height .3s; }
+/* On short windows the page scrolls rather than squashing the panes. */
+#sheet.down { top: 50vw; height: max(400px, calc(100vh - 50vw)); }
+#toggle { flex: none; border-width: 1px 0; padding: 2px; }
+main { flex: 1; min-height: 0; display: grid;
+       grid-template-rows: minmax(0, 1fr);
+       grid-template-columns: 220px 340px minmax(0, 1fr); }
+main.chatting { grid-template-columns: 200px 300px minmax(0, 1fr)
+       max(260px, min(var(--chat-width, 340px), calc(100vw - 700px))); }
+#chat { position: relative; padding-left: 6px; }
+#resize { position: absolute; top: 0; bottom: 0; left: 0; width: 6px;
+       background: #333; cursor: col-resize; touch-action: none; }
+#resize:hover, .resizing #resize { background: #777; }
+.resizing { cursor: col-resize; user-select: none; }
+.resizing iframe { pointer-events: none; }
+main > * { min-height: 0; overflow-y: auto; border-right: 1px solid #333; }
+button { font: inherit; color: inherit; background: #222; border: 1px solid #444;
+         padding: 4px 10px; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+#feeds button, #list button.item { display: block; width: 100%; text-align: left;
+         border: 0; background: none; }
+#feeds details button { padding-left: 24px; }
+#feeds summary { padding: 4px 10px; cursor: pointer; }
+#list button.item { padding: 8px 10px; border-bottom: 1px solid #262626; }
+button.selected, #feeds button.selected, #list button.item.selected { background: #333; }
+small { display: block; color: #888; }
+.note { padding: 8px 10px; color: #888; }
+#reader, #chat { display: flex; flex-direction: column; overflow: hidden; }
+#reader header { padding: 10px 16px; border-bottom: 1px solid #333; }
+h1 { font-size: 18px; margin: 0 0 4px; }
+#title { font-size: 34px; line-height: 1.2; }
+#byline { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#meta { margin: 0; color: #888; min-width: 0; overflow-wrap: anywhere; }
+#ask { flex: none; width: 36px; height: 36px; padding: 0; border-radius: 50%;
+       transition: border-color .4s, box-shadow .4s; }
+a { color: #fff; }
+#content { flex: 1; width: 100%; border: 0; background: #111; }
+#chat header { display: flex; justify-content: space-between; gap: 8px;
+         padding: 8px; border-bottom: 1px solid #333; overflow-wrap: anywhere; }
+#log { flex: 1; overflow-y: auto; padding: 8px; }
+.msg { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 10px; }
+.msg.user { background: #222; padding: 6px 8px; }
+#form { display: flex; gap: 4px; padding: 8px; border-top: 1px solid #333; }
+#input { flex: 1; min-width: 0; font: inherit; color: inherit;
+         background: #1a1a1a; border: 1px solid #444; padding: 6px; }
+#send { flex: none; width: 38px; padding: 0; }
+/* rendered Markdown in model replies */
+.msg.md { white-space: normal; }
+.md p, .md li { white-space: pre-line; }
+.md p, .md ul, .md ol, .md pre, .md table, .md blockquote { margin: 0 0 8px; }
+.md ul, .md ol { padding-left: 22px; }
+.md li > ul, .md li > ol { margin: 0; }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { font-size: 15px; margin: 10px 0 6px; }
+.md h1 { font-size: 18px; }
+.md h2 { font-size: 16px; }
+.md code { background: #262626; padding: 0 3px; font-family: ui-monospace, monospace; }
+.md pre { background: #1a1a1a; border: 1px solid #333; padding: 8px; overflow-x: auto; }
+.md pre code { background: none; padding: 0; }
+.md blockquote { border-left: 3px solid #555; padding-left: 8px; color: #aaa; }
+.md table { display: block; overflow-x: auto; border-collapse: collapse; }
+.md th, .md td { border: 1px solid #444; padding: 3px 6px; text-align: left; }
+#summarize { align-self: flex-start; flex: none; margin: 8px 8px 0; }
+/* search, pinned above the article list */
+#middle { display: flex; flex-direction: column; overflow: hidden; }
+#search { display: flex; gap: 4px; padding: 6px; border-bottom: 1px solid #333; }
+#terms { flex: 1; min-width: 0; font: inherit; color: inherit; background: #1a1a1a;
+         border: 1px solid #444; padding: 4px 8px; }
+#terms::-webkit-search-cancel-button { display: none; }
+#list { flex: 1; min-height: 0; overflow-y: auto; }
+/* narrow, dark scrollbars everywhere */
+:root { color-scheme: dark; }
+* { scrollbar-width: thin; scrollbar-color: #444 #111; }
+#close { flex: none; align-self: flex-start; }
+/* Keep the clock on screen when the map is taller than the window.
+   To revert, delete this rule. */
+#clock { bottom: max(0px, calc(50vw - 100vh)); }
+/* the sunrise button: the sun lifts and the rays draw out, left to right */
+#ask svg { display: block; width: 100%; height: 100%; fill: none; stroke: #ddd;
+           stroke-width: 1.6; stroke-linecap: round; }
+#ask .sun { fill: #ddd; stroke: none; transform: translateY(2px); transition: transform .4s; }
+#ask .ray { stroke-dasharray: 1 2; stroke-dashoffset: .6; transition: stroke-dashoffset .25s; }
+#ask:is(:hover, :focus-visible) { border-color: #fff; box-shadow: 0 0 6px #fff8; }
+#ask:is(:hover, :focus-visible) .sun { transform: none; }
+#ask:is(:hover, :focus-visible) .ray { stroke-dashoffset: 0; }
+#ask:is(:hover, :focus-visible) .ray:nth-of-type(3) { transition-delay: .08s; }
+#ask:is(:hover, :focus-visible) .ray:nth-of-type(4) { transition-delay: .16s; }
+#ask:is(:hover, :focus-visible) .ray:nth-of-type(5) { transition-delay: .24s; }
+#ask:is(:hover, :focus-visible) .ray:nth-of-type(6) { transition-delay: .32s; }
+/* pulses while the model is answering */
+#ask.busy .ray { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) {
+  #ask, #ask * { transition: none !important; animation: none !important; }
+}
+/* while answering, the sun is up with its rays out, hovered or not */
+#ask.busy .sun { transform: none; }
+#ask.busy .ray { stroke-dashoffset: 0; }

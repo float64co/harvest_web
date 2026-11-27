@@ -5,6 +5,8 @@ your feeds, search them, and ask a local [Ollama](https://ollama.com) model
 about what you are reading, with a live day/night map behind it all. Built with
 Flask, served by Tornado.
 
+![The article list, an article and the chat pane with a summary from the model](screenshot.png)
+
 ## Features
 
 - Feed groups and feeds, article list and article, side by side.

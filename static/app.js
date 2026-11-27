@@ -205,6 +205,7 @@ async function showArticle(uid) {
   current = null;
   $("ask").hidden = true;
   $("title").textContent = "Loading…";
+  document.title = "harvest";
   $("meta").replaceChildren();
   $("content").srcdoc = BLANK_FRAME;
   try {
@@ -212,6 +213,7 @@ async function showArticle(uid) {
     if (request !== articleRequest) return;
     current = article.uid;
     $("title").textContent = article.title || "(untitled)";
+    document.title = article.title || "harvest";
     $("meta").textContent = `${article.feed} · ${when(article.created)} `;
     if (/^https?:\/\//i.test(article.url)) {
       const link = el("a", "Original");

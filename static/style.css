@@ -79,7 +79,8 @@ a { color: #fff; }
 .md blockquote { border-left: 3px solid #555; padding-left: 8px; color: #aaa; }
 .md table { display: block; overflow-x: auto; border-collapse: collapse; }
 .md th, .md td { border: 1px solid #444; padding: 3px 6px; text-align: left; }
-#summarize { align-self: flex-start; flex: none; margin: 8px 8px 0; }
+#summarize { flex: none; width: 36px; height: 36px;
+       padding: 0; border-radius: 50%; transition: border-color .4s, box-shadow .4s; }
 /* search, pinned above the article list */
 #middle { display: flex; flex-direction: column; overflow: hidden; }
 #search { display: flex; gap: 4px; padding: 6px; border-bottom: 1px solid #333; }
@@ -129,3 +130,23 @@ a { color: #fff; }
 #size::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #888; }
 /* the model's replies; code in them stays Roboto Mono */
 .msg.md { font-family: "Google Sans Flex", Inter, system-ui, sans-serif; }
+/* the summary button: on hover the list writes itself out, like a reply arriving */
+#summarize svg { display: block; width: 100%; height: 100%; }
+#summarize .dot { fill: #ddd; }
+#summarize .line { fill: none; stroke: #ddd; stroke-width: 1.8; stroke-linecap: round;
+       stroke-dasharray: 1 2; stroke-dashoffset: .35; }
+#summarize:enabled:is(:hover, :focus-visible) { border-color: #fff; box-shadow: 0 0 6px #fff8; }
+/* each bullet appears, then its line arrives in chunks, one row after another */
+#summarize:enabled:is(:hover, :focus-visible) .line { animation: write .36s steps(4, end) both; }
+#summarize:enabled:is(:hover, :focus-visible) .dot { animation: bullet .01s both; }
+#summarize:enabled:is(:hover, :focus-visible) .line:nth-of-type(1) { animation-delay: .08s; }
+#summarize:enabled:is(:hover, :focus-visible) .dot:nth-of-type(2) { animation-delay: .46s; }
+#summarize:enabled:is(:hover, :focus-visible) .line:nth-of-type(2) { animation-delay: .54s; }
+#summarize:enabled:is(:hover, :focus-visible) .dot:nth-of-type(3) { animation-delay: .92s; }
+#summarize:enabled:is(:hover, :focus-visible) .line:nth-of-type(3) { animation-delay: 1s; }
+@keyframes write { from { stroke-dashoffset: 1; opacity: 0; } 1% { opacity: 1; } to { stroke-dashoffset: 0; } }
+@keyframes bullet { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  #summarize, #summarize * { transition: none !important; animation: none !important; }
+  #summarize .line { stroke-dashoffset: 0; }
+}

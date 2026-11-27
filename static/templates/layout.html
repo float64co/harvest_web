@@ -1,0 +1,55 @@
+<div id="mapbox">
+  <div id="map" role="img" aria-label="World day/night map"></div>
+  <p id="stale">Map offline, reconnecting…</p>
+  <ul id="clock" aria-label="World clock"></ul>
+</div>
+<div id="sheet">
+<button id="toggle" aria-expanded="false">▼ Map</button>
+<main>
+  <nav id="feeds"></nav>
+  <div id="middle">
+    <form id="search" role="search">
+      <input id="terms" type="search" placeholder="Search all articles" aria-label="Search all articles" autocomplete="off">
+      <button type="button" id="clear" aria-label="Clear search" hidden>✕</button>
+    </form>
+    <section id="list"></section>
+  </div>
+  <article id="reader">
+    <header>
+      <h1 id="title">Select an article</h1>
+      <div id="byline">
+        <p id="meta"></p>
+        <button type="button" id="ask" hidden title="Get more insight" aria-label="Get more insight">
+          <svg viewBox="0 0 36 36" aria-hidden="true">
+            <clipPath id="above-horizon"><rect width="36" height="24"/></clipPath>
+            <g clip-path="url(#above-horizon)"><path class="sun" d="M12 24a6 6 0 0 1 12 0z"/></g>
+            <path d="M6 24.5H30"/>
+            <path class="ray" pathLength="1" d="M9.5 20.9 5.8 19.6"/>
+            <path class="ray" pathLength="1" d="M12.8 16.6 10.5 13.4"/>
+            <path class="ray" pathLength="1" d="M18 15V11"/>
+            <path class="ray" pathLength="1" d="M23.2 16.6 25.5 13.4"/>
+            <path class="ray" pathLength="1" d="M26.5 20.9 30.2 19.6"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+    <iframe id="content" title="Article content"
+            sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe>
+  </article>
+  <aside id="chat" hidden>
+    <div id="resize" title="Drag to resize"></div>
+    <header><span id="model"></span><button type="button" id="summarize" title="Summarize" aria-label="Summarize">
+      <svg viewBox="0 0 36 36" aria-hidden="true">
+        <circle class="dot" cx="10" cy="12" r="1.7"/><path class="line" pathLength="1" d="M15 12H28"/>
+        <circle class="dot" cx="10" cy="18" r="1.7"/><path class="line" pathLength="1" d="M15 18H25"/>
+        <circle class="dot" cx="10" cy="24" r="1.7"/><path class="line" pathLength="1" d="M15 24H27"/>
+      </svg>
+    </button><input id="size" type="range" min="14" max="28" step="1" value="18" aria-label="Message text size" title="Message text size"><button id="close" aria-label="Close chat" title="Close">✕</button></header>
+    <div id="log"></div>
+    <form id="form">
+      <input id="input" type="text" placeholder="Ask about this article" aria-label="Ask about this article" autocomplete="off">
+      <button type="button" id="send" aria-label="Send" title="Send">▶</button>
+    </form>
+  </aside>
+</main>
+</div>

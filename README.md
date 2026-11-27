@@ -13,7 +13,10 @@ Flask, served by Tornado.
 - Search across all articles, live from three characters or on Enter.
 - Chat about the open article, with streaming Markdown replies, a **Summarize**
   button and a Play/Stop button. The pane can be dragged wider or narrower.
-- `web_search` and `fetch_page` tools for models that support tool calling.
+- `search_articles` (your own feeds), `web_search` and `fetch_page` tools for
+  models that support tool calling.
+- The open article is in the address bar, so reload, bookmarks, Back and
+  Forward work.
 - A monochrome day/night map with twilight bands and a world clock, behind the
   **Map** toggle and kept current over a websocket.
 
@@ -21,7 +24,8 @@ Flask, served by Tornado.
 
 - Python 3.12 (the version it was developed on).
 - A running harvest-go, serving HTTPS on port 6362 of the same machine.
-- Ollama on port 11434 with at least one model pulled.
+- For chat, Ollama on port 11434 with at least one model pulled. Without it the
+  reader still works and the chat button is hidden.
 - These Python packages:
 
 ```bash
@@ -100,4 +104,6 @@ use your model, so think twice before changing `--host`.
 | `daymap.py`     | Sun position and the map as SVG                    |
 | `land.geojson`  | Natural Earth 1:110m land outlines (public domain) |
 | `static/`       | Page, styles, script and Markdown renderer         |
+| `static/templates/` | Mustache templates for each part of the page   |
+| `static/vertex.js`  | Vertex, the single-page app framework (vendored, from <http://float64.com/vertex.js>) |
 | `static/fonts/` | Inter, Newsreader, Roboto Mono, Google Sans Flex (SIL OFL) |

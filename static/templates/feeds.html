@@ -1,0 +1,10 @@
+{{#if error}}<p class="note">{{error}}</p>{{else}}
+<button class="source selected">All articles</button>
+{{#each groups}}
+<details>
+  <summary>{{name}}</summary>
+  <button class="source" data-group="{{name}}">All in {{name}}</button>
+  {{#each feeds}}<button class="source" data-group="{{group}}" data-feed="{{name}}">{{name}}</button>{{/each}}
+</details>
+{{/each}}
+{{/if}}

@@ -1,118 +1,97 @@
 "use strict";
-// Everything from feeds or the model goes in as text nodes, never innerHTML.
-// Article HTML is only ever rendered inside the script-less sandboxed iframe.
-const $ = (id) => document.getElementById(id);
+// Built on Vertex (static/vertex.js): templates in static/templates, V$ for the
+// DOM and events, Vertex.Router for the address bar.
+//
+// Anything from feeds or the model reaches the page only through {{escaped}}
+// template values, .text() or text nodes. Never pass it to V$(), .html() or
+// .append() as a string: all three parse HTML. Article HTML is only ever
+// rendered inside the script-less sandboxed iframe.
 
-function el(tag, text, className) {
-  const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
-  if (className) node.className = className;
-  return node;
-}
+const TEMPLATES = ["layout", "feeds", "articles", "meta", "message", "clock",
+                   "frame", "blank-frame"];
+const template = {}; // name -> source, loaded before anything is drawn
+const view = {};     // name -> mounted Vertex.template
 
-async function getJSON(url) {
-  const response = await fetch(url);
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw new Error(body.message || `HTTP ${response.status}`);
-  }
-  return response.json();
-}
+const mount = (name, el, data) =>
+  new Vertex.template({ el, template: template[name], data });
 
-function select(container, button) {
-  container.querySelectorAll(".selected").forEach((n) => n.classList.remove("selected"));
-  button.classList.add("selected");
-}
+const node = (selector) => V$(selector)[0];
 
 const when = (seconds) => new Date(seconds * 1000).toLocaleString("en-GB",
   { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-/* what the list shows when not searching */
-let source = {};
+/* ── feeds ──────────────────────────────────────────────────────────────── */
 
-/* feeds */
-function sourceButton(label, params) {
-  const button = el("button", label);
-  button.onclick = () => {
-    select($("feeds"), button);
-    source = params;
-    resetSearch();
-    showList(params);
-  };
-  return button;
+let source = {}; // what the list shows when not searching
+
+function chooseSource(button) {
+  V$("#feeds .source").removeClass("selected");
+  V$(button).addClass("selected");
+  const { group, feed } = button.dataset;
+  source = { ...(group && { group }), ...(feed && { feed }) };
+  resetSearch();
+  showList(source);
 }
 
 async function showFeeds() {
   try {
-    const groups = await getJSON("api/groups");
-    const all = sourceButton("All articles", {});
-    all.classList.add("selected");
-    $("feeds").replaceChildren(all);
-    for (const group of groups) {
-      const details = el("details");
-      details.append(el("summary", group.name),
-                     sourceButton(`All in ${group.name}`, { group: group.name }));
-      for (const feed of group.feeds || []) {
-        details.append(sourceButton(feed.name, { group: group.name, feed: feed.name }));
-      }
-      $("feeds").append(details);
-    }
+    view.feeds.update({ groups: await Vertex.get("api/groups"), error: "" });
   } catch (error) {
-    $("feeds").replaceChildren(el("p", error.message, "note"));
+    view.feeds.update({ error: error.message });
   }
 }
 
-/* article list */
+/* ── article list ───────────────────────────────────────────────────────── */
+
+const list = { items: [], note: "", more: false, loading: false };
+let listParams = {};
+let listPage = 1;
 let listRequest = 0;
+
+function drawList(changes) {
+  Object.assign(list, changes);
+  view.articles.update(list);
+  markSelected();
+}
+
+function markSelected() {
+  V$("#list .item").each((_, item) =>
+    item.classList.toggle("selected", item.dataset.uid === shown));
+}
 
 async function showList(params, page = 1) {
   const request = ++listRequest;
-  const list = $("list");
-  if (page === 1 && params.q) {
-    // Typing: leave the last results up until the new ones arrive.
-    list.querySelector(".older")?.remove();
-    list.scrollTop = 0;
-  } else if (page === 1) {
-    list.replaceChildren(el("p", "Loading…", "note"));
-    list.scrollTop = 0;
+  listParams = params;
+  if (page === 1) {
+    // While typing, leave the last results up until the new ones arrive.
+    drawList(params.q ? { more: false }
+                      : { items: [], note: "Loading…", more: false });
+    node("#list").scrollTop = 0;
+  } else {
+    drawList({ loading: true, note: "" });
   }
   try {
-    const data = await getJSON("api/articles?" + new URLSearchParams({ ...params, page }));
+    const data = await Vertex.get("api/articles", { ...params, page });
     if (request !== listRequest) return;
-    if (page === 1) list.replaceChildren();
-    list.querySelectorAll(".note, .older").forEach((n) => n.remove());
+    listPage = page;
+    const kept = page === 1 ? [] : list.items;
     // New arrivals shift the pages, so skip anything already listed.
-    const seen = new Set([...list.children].map((n) => n.dataset.uid));
-    for (const item of data.articles) {
-      if (seen.has(item.uid)) continue;
-      const button = el("button", item.title || "(untitled)", "item");
-      button.dataset.uid = item.uid;
-      button.append(el("small", `${item.feed} · ${when(item.created)}`));
-      button.onclick = () => {
-        select(list, button);
-        showArticle(item.uid);
-      };
-      list.append(button);
-    }
-    if (data.more) {
-      const older = el("button", "Load older", "older");
-      older.onclick = () => {
-        older.disabled = true;
-        showList(params, page + 1);
-      };
-      list.append(older);
-    } else if (!list.children.length) {
-      list.append(el("p", params.q ? "No matches." : "No articles.", "note"));
-    }
+    const seen = new Set(kept.map((item) => item.uid));
+    const items = kept.concat(data.articles
+      .filter((item) => !seen.has(item.uid))
+      .map((item) => ({ uid: item.uid, feed: item.feed, date: when(item.created),
+                        title: item.title || "(untitled)" })));
+    const empty = params.q ? "No matches." : "No articles.";
+    drawList({ items, more: data.more, loading: false,
+               note: items.length || data.more ? "" : empty });
   } catch (error) {
     if (request !== listRequest) return;
-    if (page === 1) list.replaceChildren(); // not the previous term's results
-    list.querySelectorAll(".older").forEach((n) => (n.disabled = false));
-    list.append(el("p", error.message, "note"));
+    drawList({ items: page === 1 ? [] : list.items, note: error.message, loading: false });
   }
 }
 
-/* search: always across all articles */
+/* ── search: always across all articles ─────────────────────────────────── */
+
 const TYPING_PAUSE_MS = 250;
 const LIVE_MIN_CHARS = 3; // shorter terms wait for Enter
 let searching = false;
@@ -123,8 +102,8 @@ function resetSearch() {
   clearTimeout(typingTimer);
   searching = false;
   searched = "";
-  $("terms").value = "";
-  $("clear").hidden = true;
+  V$("#terms").val("");
+  V$("#clear").prop("hidden", true);
 }
 
 function endSearch() {
@@ -135,12 +114,12 @@ function endSearch() {
 
 function runSearch() {
   clearTimeout(typingTimer);
-  const q = $("terms").value.trim();
+  const typed = V$("#terms").val();
+  const q = typed.trim();
   if (!q) {
     // Only spaces left: back to the normal list, but keep what is in the box.
-    const typed = $("terms").value;
     endSearch();
-    $("terms").value = typed;
+    V$("#terms").val(typed);
     return;
   }
   if (q === searched) return;
@@ -149,178 +128,188 @@ function runSearch() {
   showList({ q });
 }
 
-// Enter searches at once, and runs the same term again to pick up new articles.
-$("search").onsubmit = (event) => {
-  event.preventDefault();
-  searched = "";
-  runSearch();
-};
-$("terms").oninput = () => {
+function typedSearch() {
   clearTimeout(typingTimer);
-  if (!$("terms").value) return endSearch();
-  $("clear").hidden = false;
-  if ([...$("terms").value.trim()].length >= LIVE_MIN_CHARS) {
+  const typed = V$("#terms").val();
+  if (!typed) return endSearch();
+  V$("#clear").prop("hidden", false);
+  if ([...typed.trim()].length >= LIVE_MIN_CHARS) {
     typingTimer = setTimeout(runSearch, TYPING_PAUSE_MS);
   }
-};
-$("terms").onkeydown = (event) => {
-  if (event.key !== "Escape") return;
-  event.preventDefault();
-  endSearch();
-};
-$("clear").onclick = () => {
-  endSearch();
-  $("terms").focus();
-};
+}
 
-/* reader */
-let articleRequest = 0;
-let current = null;
+/* ── reader ─────────────────────────────────────────────────────────────── */
 
-const escapeHTML = (s) =>
-  s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-
-// An empty frame paints white, so "nothing yet" is a dark document too.
-const BLANK_FRAME = `<!doctype html><meta name="color-scheme" content="dark">
-<style>html,body{background:#111}</style>`;
-$("content").srcdoc = BLANK_FRAME;
-
+// The article is kept in the address bar as #/article/<uuid>.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // The article frame has its own document, so it needs the fonts by full URL.
 const FONT_DIR = new URL("static/fonts/", location.href).href;
+let shown = null;   // uid of the article on screen or being loaded
+let current = null; // uid once it has loaded
+let modelAvailable = false;
+const MODEL_CHECK_MS = 30000;
+let articleRequest = 0;
 
-function frameDocument(article) {
+// Re-navigating a frame adds to the tab's history, which would make Back step
+// through frame contents. A fresh frame does not.
+function setFrame(html) {
+  const frame = V$("#content").clone(false);
+  frame.prop("srcdoc", html);
+  node("#content").replaceWith(frame[0]);
+}
+
+// An empty frame paints white, so "nothing yet" is a dark document too.
+const blankFrame = () => setFrame(Vertex.parseTemplate(template["blank-frame"], {}));
+
+function articleFrame(article) {
   const body = article.content || article.summary || "(no content)";
-  const isHTML = /<\/?[a-z][^>]*>/i.test(body);
-  return `<!doctype html><meta charset="utf-8">
-<meta name="color-scheme" content="dark">
-<meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; img-src http: https: data:; style-src 'unsafe-inline' ${FONT_DIR}; font-src ${FONT_DIR}">
-<link rel="stylesheet" href="${FONT_DIR}fonts.css">
-<base href="${escapeHTML(article.url || "about:blank")}" target="_blank">
-<style>:root{color-scheme:dark}*{scrollbar-width:thin;scrollbar-color:#444 #111}
-body{background:#111;color:#ddd;font:20px/1.6 Newsreader,Georgia,serif;margin:16px;overflow-wrap:anywhere}
-a{color:#fff}img{max-width:100%;height:auto}pre{white-space:pre-wrap}.plain{white-space:pre-line}
-code,pre,kbd,samp{font-family:"Roboto Mono",ui-monospace,monospace}</style>
-${isHTML ? body : `<div class="plain">${escapeHTML(body)}</div>`}`;
+  return Vertex.parseTemplate(template.frame, {
+    body,
+    isHTML: /<\/?[a-z][^>]*>/i.test(body),
+    url: article.url || "about:blank",
+    fontDir: FONT_DIR,
+  });
+}
+
+function resetReader(title) {
+  articleRequest++;
+  current = null;
+  resetChat();
+  V$("#ask").prop("hidden", true);
+  V$("#title").text(title);
+  V$("#meta").empty();
+  document.title = "harvest";
+  blankFrame();
+  markSelected();
+}
+
+function clearArticle() {
+  shown = null;
+  resetReader("Select an article");
 }
 
 async function showArticle(uid) {
-  const request = ++articleRequest;
-  resetChat();
-  current = null;
-  $("ask").hidden = true;
-  $("title").textContent = "Loading…";
-  document.title = "harvest";
-  $("meta").replaceChildren();
-  $("content").srcdoc = BLANK_FRAME;
+  shown = uid;
+  resetReader("Loading…");
+  const request = articleRequest;
   try {
-    const article = await getJSON(`api/articles/${encodeURIComponent(uid)}`);
+    const article = await Vertex.get(`api/articles/${encodeURIComponent(uid)}`);
     if (request !== articleRequest) return;
     current = article.uid;
-    $("title").textContent = article.title || "(untitled)";
+    V$("#title").text(article.title || "(untitled)");
     document.title = article.title || "harvest";
-    $("meta").textContent = `${article.feed} · ${when(article.created)} `;
-    if (/^https?:\/\//i.test(article.url)) {
-      const link = el("a", "Original");
-      link.href = article.url;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      $("meta").append("· ", link);
-    }
-    $("content").srcdoc = frameDocument(article);
-    $("ask").hidden = false;
+    mount("meta", node("#meta"), {
+      feed: article.feed,
+      date: when(article.created),
+      link: /^https?:\/\//i.test(article.url) ? article.url : "",
+    });
+    setFrame(articleFrame(article));
+    showAsk();
     updateSend();
   } catch (error) {
-    if (request === articleRequest) $("title").textContent = error.message;
+    if (request === articleRequest) V$("#title").text(error.message);
   }
 }
+
+// "Get more insight" needs both a loaded article and a model to ask.
+function showAsk() {
+  V$("#ask").prop("hidden", !(current && modelAvailable));
+}
+
+// Ollama can stop, start or lose the model while the page is open.
+async function checkModel() {
+  let model = null;
+  try {
+    ({ model } = await Vertex.get("api/info"));
+  } catch {
+    // the server cannot be reached, so neither can the model
+  }
+  modelAvailable = Boolean(model);
+  if (model) V$("#model").text(model);
+  showAsk();
+}
+
+function openArticle(uid) {
+  if (uid === shown && current) return;
+  if (uid === shown) showArticle(uid); // it failed to load: try again
+  else Vertex.Router.navigate(`article/${uid}`);
+}
+
+function startRouter() {
+  Vertex.Router
+    .add("article/:uid", ({ uid }) => {
+      if (!UUID.test(uid)) clearArticle();
+      else if (uid !== shown) showArticle(uid);
+    })
+    .add("*rest", () => {
+      if (shown) clearArticle();
+    })
+    .start();
+}
+
+/* ── chat: one conversation per article ─────────────────────────────────── */
 
 // Some models write their reasoning inline; keep only what follows it.
 const visible = (text) => text.replace(/^\s*<think>[\s\S]*?(<\/think>|$)/, "").trimStart();
 
-/* chat: one conversation per article */
-let history = [];
+let conversation = [];
 let running = null; // AbortController of the answer being streamed
 
 function updateSend() {
   const busy = running !== null; // the send button becomes a stop button
-  $("send").textContent = busy ? "■" : "▶";
-  $("send").title = busy ? "Stop" : "Send";
-  $("send").setAttribute("aria-label", $("send").title);
-  $("send").disabled = !busy && !current;
-  $("summarize").disabled = busy || !current;
-  $("ask").classList.toggle("busy", busy);
+  const label = busy ? "Stop" : "Send";
+  V$("#send").text(busy ? "■" : "▶").attr("title", label).attr("aria-label", label)
+    .prop("disabled", !busy && !current);
+  V$("#summarize").prop("disabled", busy || !current);
+  V$("#ask").toggleClass("busy", busy);
 }
 
 function resetChat() {
   running?.abort();
   running = null;
-  history = [];
-  $("log").replaceChildren();
+  conversation = [];
+  V$("#log").empty();
   updateSend();
 }
 
 function showChat(open) {
-  $("chat").hidden = !open;
-  document.querySelector("main").classList.toggle("chatting", open);
-  if (open) $("input").focus();
+  V$("#chat").prop("hidden", !open);
+  V$("main").toggleClass("chatting", open);
+  if (open) V$("#input").focus();
 }
-
-$("ask").onclick = () => showChat(true);
-$("close").onclick = () => showChat(false);
-
-/* slide the panes down to show the map, or back up over it */
-function showMap(show) {
-  $("sheet").classList.toggle("down", show);
-  $("toggle").textContent = show ? "▲ Map" : "▼ Map";
-  $("toggle").setAttribute("aria-expanded", show);
-  localStorage.showMap = show;
-  if (!show) window.scrollTo(0, 0);
-}
-$("toggle").onclick = () => showMap(!$("sheet").classList.contains("down"));
-showMap(localStorage.showMap === "true");
-
-/* drag the chat pane's left edge to resize it; the width is remembered */
-const setChatWidth = (px) =>
-  document.querySelector("main").style.setProperty("--chat-width", `${px}px`);
-if (localStorage.chatWidth) setChatWidth(Number(localStorage.chatWidth));
-
-$("resize").onpointerdown = (down) => {
-  if (down.button !== 0) return;
-  down.preventDefault();
-  const handle = $("resize");
-  const startWidth = $("chat").offsetWidth;
-  handle.setPointerCapture(down.pointerId);
-  document.body.classList.add("resizing");
-  handle.onpointermove = (move) => setChatWidth(startWidth + down.clientX - move.clientX);
-  handle.onlostpointercapture = () => {
-    handle.onpointermove = null;
-    document.body.classList.remove("resizing");
-    // Save what is on screen, after the CSS limits have applied.
-    localStorage.chatWidth = $("chat").offsetWidth;
-    setChatWidth($("chat").offsetWidth);
-  };
-};
 
 async function askModel(question) {
   if (!question || !current || running) return;
   const controller = (running = new AbortController());
   updateSend();
   const asked = { role: "user", content: question };
-  const answer = el("div", undefined, "msg md");
-  const status = el("div", "Thinking…", "note");
-  $("log").append(el("div", question, "msg user"), answer, status);
-  $("log").scrollTop = $("log").scrollHeight;
+  const turn = V$("<div></div>")[0];
+  mount("message", turn, { question });
+  V$("#log").append(turn);
+  const answer = V$(turn).find(".answer")[0];
+  const status = V$(turn).find(".status")[0];
+  node("#log").scrollTop = node("#log").scrollHeight;
   // The answer arrives in parts: text between tool calls gets its own block.
   let part = null;
   let text = "";
   const said = [];
   let remember = null;
+  const add = (tag, content) => {
+    const added = document.createElement(tag);
+    V$(added).text(content);
+    answer.append(added);
+  };
+  const addText = (more) => {
+    if (!part) answer.append((part = V$("<div></div>")[0]));
+    text += more;
+    part.replaceChildren(...renderMarkdown(visible(text)));
+    status.hidden = visible(text) !== "";
+  };
   const handle = (message) => {
     if (message.history) {
       remember = message.history;
     } else if (message.tool) {
-      answer.append(el("small", message.tool));
+      add("small", message.tool);
       if (visible(text)) said.push(visible(text));
       part = null;
       text = "";
@@ -328,17 +317,12 @@ async function askModel(question) {
       addText(message.text);
     }
   };
-  const addText = (more) => {
-    if (!part) answer.append((part = el("div")));
-    text += more;
-    part.replaceChildren(...renderMarkdown(visible(text)));
-    status.hidden = visible(text) !== "";
-  };
   try {
+    // fetch rather than Vertex.ajax: the reply has to be read as it streams.
     const response = await fetch("api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ uid: current, messages: [...history, asked] }),
+      body: JSON.stringify({ uid: current, messages: [...conversation, asked] }),
       signal: controller.signal,
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -347,7 +331,7 @@ async function askModel(question) {
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      const log = $("log");
+      const log = node("#log");
       const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
       const lines = (pending + value).split("\n");
       pending = lines.pop();
@@ -358,19 +342,21 @@ async function askModel(question) {
       if (atBottom) log.scrollTop = log.scrollHeight;
     }
     if (visible(text)) said.push(visible(text));
-    if (!said.length) answer.append(el("p", "(no answer)"));
+    if (!said.length) add("p", "(no answer)");
     // Includes any tool calls and their results.
-    if (remember) history.push(asked, ...remember);
+    if (remember) conversation.push(asked, ...remember);
     status.remove();
   } catch (error) {
     status.remove();
     if (error.name === "AbortError" && running === controller) {
       // Stopped by the reader: keep what arrived, so follow-ups can refer to it.
-      answer.append(el("small", "Stopped"));
+      add("small", "Stopped");
       if (visible(text)) said.push(visible(text));
-      if (said.length) history.push(asked, { role: "assistant", content: said.join("\n\n") });
+      if (said.length) {
+        conversation.push(asked, { role: "assistant", content: said.join("\n\n") });
+      }
     }
-    if (error.name !== "AbortError") answer.append(el("p", `[${error.message}]`));
+    if (error.name !== "AbortError") add("p", `[${error.message}]`);
   } finally {
     if (running === controller) {
       running = null;
@@ -380,40 +366,50 @@ async function askModel(question) {
 }
 
 function sendTyped() {
-  const question = $("input").value.trim();
+  const question = V$("#input").val().trim();
   if (!question || !current || running) return;
-  $("input").value = "";
+  V$("#input").val("");
   askModel(question);
 }
-// Enter only ever sends; stopping takes the button.
-/* slider for the size of chat messages; remembered like the pane width */
-function setMessageSize(px) {
-  $("log").style.setProperty("--msg-size", `${px}px`);
+
+/* ── map toggle, pane width, message size ───────────────────────────────── */
+
+// Slide the panes down to show the map, or back up over it.
+function showMap(show) {
+  V$("#sheet").toggleClass("down", show);
+  V$("#toggle").text(show ? "▲ Map" : "▼ Map").attr("aria-expanded", show);
+  localStorage.showMap = show;
+  if (!show) window.scrollTo(0, 0);
 }
-if (localStorage.messageSize) $("size").value = localStorage.messageSize;
-setMessageSize($("size").value); // the slider keeps it within its range
-$("size").oninput = () => {
-  setMessageSize($("size").value);
-  localStorage.messageSize = $("size").value;
-};
 
-$("form").onsubmit = (event) => {
-  event.preventDefault();
-  sendTyped();
-};
-$("input").onkeydown = (event) => {
-  if (event.key === "Enter" && !event.isComposing) {
-    event.preventDefault();
-    sendTyped();
-  }
-};
-$("send").onclick = () => (running ? running.abort() : sendTyped());
+const setChatWidth = (px) =>
+  node("main").style.setProperty("--chat-width", `${px}px`);
 
-// Leaves anything half-typed in the box alone.
-$("summarize").onclick = () => askModel("Summarize to bulletpoints");
+// Drag the chat pane's left edge to resize it; the width is remembered.
+function startResize(down) {
+  if (down.button !== 0) return;
+  down.preventDefault();
+  const handle = V$(this);
+  const startWidth = node("#chat").offsetWidth;
+  this.setPointerCapture(down.pointerId);
+  V$(document.body).addClass("resizing");
+  const move = (event) => setChatWidth(startWidth + down.clientX - event.clientX);
+  const end = () => {
+    handle.off("pointermove", move).off("lostpointercapture", end);
+    V$(document.body).removeClass("resizing");
+    // Save what is on screen, after the CSS limits have applied.
+    localStorage.chatWidth = node("#chat").offsetWidth;
+    setChatWidth(node("#chat").offsetWidth);
+  };
+  handle.on("pointermove", move).on("lostpointercapture", end);
+}
 
+function setMessageSize() {
+  node("#log").style.setProperty("--msg-size", `${V$("#size").val()}px`);
+}
 
-/* world clock, west to east */
+/* ── world clock, west to east ──────────────────────────────────────────── */
+
 const clocks = [
   ["Los Angeles", "America/Los_Angeles"],
   ["New York", "America/New_York"],
@@ -425,23 +421,21 @@ const clocks = [
   ["Shanghai", "Asia/Shanghai"],
   ["Tokyo", "Asia/Tokyo"],
   ["Sydney", "Australia/Sydney"],
-].map(([city, timeZone]) => {
-  const time = el("b");
-  const item = el("li", city);
-  item.prepend(time);
-  $("clock").append(item);
-  const format = new Intl.DateTimeFormat("en-GB",
-    { timeZone, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  return { time, format };
-});
+].map(([city, timeZone]) => ({
+  city,
+  format: new Intl.DateTimeFormat("en-GB",
+    { timeZone, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
+}));
+
 function tick() {
   const now = new Date();
-  for (const { time, format } of clocks) time.textContent = format.format(now);
+  view.clock.update({
+    clocks: clocks.map(({ city, format }) => ({ city, time: format.format(now) })),
+  });
 }
-tick();
-setInterval(tick, 1000);
 
-/* live map over a websocket */
+/* ── live map over a websocket ──────────────────────────────────────────── */
+
 const STALE_MS = 25000; // the server sends every 10s
 let socket = null;
 let heard = 0; // when the current socket last delivered, or was opened
@@ -449,7 +443,7 @@ let retryDelay = 1000;
 let retryTimer = null;
 
 function setStale(stale) {
-  $("mapbox").classList.toggle("stale", stale);
+  V$("#mapbox").toggleClass("stale", stale);
 }
 
 function dropSocket() {
@@ -464,6 +458,7 @@ function connectMap() {
   retryTimer = null;
   dropSocket();
   const url = new URL("ws/map", location.href);
+  url.hash = ""; // WebSocket addresses may not carry the article route
   url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
   socket = new WebSocket(url);
   heard = Date.now();
@@ -471,10 +466,10 @@ function connectMap() {
     const message = JSON.parse(data);
     if (message.svg) {
       const svg = new DOMParser().parseFromString(message.svg, "image/svg+xml");
-      $("map").replaceChildren(document.adoptNode(svg.documentElement));
+      node("#map").replaceChildren(document.adoptNode(svg.documentElement));
     } else {
-      const paths = $("map").querySelectorAll(".shade");
-      message.shades.forEach((d, i) => paths[i]?.setAttribute("d", d));
+      const paths = V$("#map .shade");
+      message.shades.forEach((d, i) => paths.eq(i).attr("d", d));
     }
     heard = Date.now();
     retryDelay = 1000;
@@ -499,19 +494,97 @@ function checkMap() {
     connectMap();
   }
 }
-setInterval(checkMap, 5000);
 
 // Don't wait out a retry delay when the page or the network comes back.
 function wakeMap() {
   if (document.hidden) return;
+  checkModel();
   if (!socket) connectMap();
   else checkMap();
 }
-document.addEventListener("visibilitychange", wakeMap);
-window.addEventListener("online", wakeMap);
 
-setStale(true);
-connectMap();
-getJSON("api/info").then((info) => ($("model").textContent = info.model));
-showFeeds();
-showList({});
+/* ── start ──────────────────────────────────────────────────────────────── */
+
+function bindEvents() {
+  V$("#feeds").on("click", ".source", function () { chooseSource(this); });
+  V$("#list")
+    .on("click", ".item", function () { openArticle(this.dataset.uid); })
+    .on("click", ".older", () => showList(listParams, listPage + 1));
+
+  // Enter searches at once, and runs the same term again to pick up new articles.
+  V$("#search").on("submit", (event) => {
+    event.preventDefault();
+    searched = "";
+    runSearch();
+  });
+  V$("#terms").on("input", typedSearch).on("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    endSearch();
+  });
+  V$("#clear").on("click", () => {
+    endSearch();
+    V$("#terms").focus();
+  });
+
+  V$("#ask").on("click", () => showChat(true));
+  V$("#close").on("click", () => showChat(false));
+  // Enter only ever sends; stopping takes the button.
+  V$("#form").on("submit", (event) => {
+    event.preventDefault();
+    sendTyped();
+  });
+  V$("#input").on("keydown", (event) => {
+    if (event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      sendTyped();
+    }
+  });
+  V$("#send").on("click", () => (running ? running.abort() : sendTyped()));
+  // Leaves anything half-typed in the box alone.
+  V$("#summarize").on("click", () => askModel("Summarize to bulletpoints"));
+
+  V$("#toggle").on("click", () => showMap(!V$("#sheet").hasClass("down")));
+  V$("#resize").on("pointerdown", startResize);
+  V$("#size").on("input", () => {
+    setMessageSize();
+    localStorage.messageSize = V$("#size").val();
+  });
+
+  V$(document).on("visibilitychange", wakeMap);
+  V$(window).on("online", wakeMap);
+}
+
+async function start() {
+  const sources = await Promise.all(TEMPLATES.map((name) =>
+    Vertex.ajax({ url: `static/templates/${name}.html`, dataType: "text" })));
+  TEMPLATES.forEach((name, i) => (template[name] = sources[i]));
+
+  mount("layout", node("#app"), {});
+  view.feeds = mount("feeds", node("#feeds"), { groups: [], error: "" });
+  view.articles = mount("articles", node("#list"), list);
+  view.clock = mount("clock", node("#clock"), { clocks: [] });
+  bindEvents();
+
+  // Remembered settings. The slider keeps its value within range.
+  showMap(localStorage.showMap === "true");
+  if (localStorage.chatWidth) setChatWidth(Number(localStorage.chatWidth));
+  if (localStorage.messageSize) V$("#size").val(localStorage.messageSize);
+  setMessageSize();
+  updateSend();
+  blankFrame();
+
+  tick();
+  setInterval(tick, 1000);
+  setStale(true);
+  connectMap();
+  setInterval(checkMap, 5000);
+
+  checkModel();
+  setInterval(checkModel, MODEL_CHECK_MS);
+  showFeeds();
+  showList({});
+  startRouter();
+}
+
+start().catch((error) => V$("#app").text(`The page could not start: ${error.message}`));

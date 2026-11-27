@@ -1,4 +1,4 @@
-"""web_search and fetch_page, offered to models that support tools.
+"""search_articles, web_search and fetch_page, for models that support tools.
 
 A model reads untrusted text (articles, web pages) that may try to steer it, so
 fetch_page only ever connects to public internet addresses.
@@ -10,11 +10,13 @@ import socket
 import time
 import urllib.parse
 import zlib
+from datetime import datetime, timezone
 
 import lxml.html
 from ddgs import DDGS
 
 SEARCH_RESULTS = 5
+ARTICLE_RESULTS = 15
 PAGE_CHARS = 8000
 PAGE_BYTES = 2_000_000
 TIMEOUT = 15
@@ -35,11 +37,31 @@ def _function(name, description, parameter, parameter_description):
 
 
 DEFINITIONS = [
+    _function("search_articles",
+              "Search the headlines of the articles collected from the reader's "
+              "own news feeds. The query is matched as one exact phrase against "
+              "titles, so use a single name or word. Returns titles, feeds, dates "
+              "and URLs.",
+              "query", "One name, word or exact phrase"),
     _function("web_search", "Search the web. Returns titles, URLs and snippets.",
               "query", "What to search for"),
     _function("fetch_page", "Read the text of a public web page.",
               "url", "Full http or https URL"),
 ]
+
+
+# Set by the app: takes a query, returns harvest's matching articles.
+find_articles = None
+
+
+def search_articles(query):
+    results = find_articles(query)[:ARTICLE_RESULTS]
+    return "\n\n".join(
+        f"{a.get('title')}\n{a.get('feed')}, "
+        f"{datetime.fromtimestamp(a.get('created', 0), timezone.utc):%d/%m/%Y}\n"
+        f"{a.get('url')}"
+        for a in results
+    ) or "No article titles contain that phrase. Try a single, shorter word."
 
 
 def web_search(query):
@@ -151,13 +173,15 @@ def fetch_page(url):
     return f"{url}\n\n{text}"
 
 
-_TOOLS = {"web_search": (web_search, "query"), "fetch_page": (fetch_page, "url")}
+_TOOLS = {"search_articles": (search_articles, "query"),
+          "web_search": (web_search, "query"), "fetch_page": (fetch_page, "url")}
 
 
 def describe(name, arguments):
     """One line telling the reader what the model is doing."""
     value = str(arguments.get(_TOOLS.get(name, (None, ""))[1], ""))[:200]
-    return {"web_search": f"Searching: {value}",
+    return {"search_articles": f"Searching your feeds: {value}",
+            "web_search": f"Searching: {value}",
             "fetch_page": f"Reading: {value}"}.get(name, f"Unknown tool: {name}")
 
 

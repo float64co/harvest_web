@@ -381,6 +381,17 @@ function sendTyped() {
   askModel(question);
 }
 // Enter only ever sends; stopping takes the button.
+/* slider for the size of chat messages; remembered like the pane width */
+function setMessageSize(px) {
+  $("log").style.setProperty("--msg-size", `${px}px`);
+}
+if (localStorage.messageSize) $("size").value = localStorage.messageSize;
+setMessageSize($("size").value); // the slider keeps it within its range
+$("size").oninput = () => {
+  setMessageSize($("size").value);
+  localStorage.messageSize = $("size").value;
+};
+
 $("form").onsubmit = (event) => {
   event.preventDefault();
   sendTyped();

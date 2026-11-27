@@ -26,7 +26,7 @@ main { flex: 1; min-height: 0; display: grid;
        grid-template-rows: minmax(0, 1fr);
        grid-template-columns: 220px 340px minmax(0, 1fr); }
 main.chatting { grid-template-columns: 200px 300px minmax(0, 1fr)
-       max(260px, min(var(--chat-width, 340px), calc(100vw - 700px))); }
+       max(260px, min(var(--chat-width, 680px), calc(100vw - 700px))); }
 #chat { position: relative; padding-left: 6px; }
 #resize { position: absolute; top: 0; bottom: 0; left: 0; width: 6px;
        background: #333; cursor: col-resize; touch-action: none; }
@@ -70,9 +70,9 @@ a { color: #fff; }
 .md p, .md ul, .md ol, .md pre, .md table, .md blockquote { margin: 0 0 8px; }
 .md ul, .md ol { padding-left: 22px; }
 .md li > ul, .md li > ol { margin: 0; }
-.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { font-size: 15px; margin: 10px 0 6px; }
-.md h1 { font-size: 18px; }
-.md h2 { font-size: 16px; }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { font-size: 1.07em; margin: 10px 0 6px; }
+.md h1 { font-size: 1.29em; }
+.md h2 { font-size: 1.14em; }
 .md code { background: #262626; padding: 0 3px; font-family: ui-monospace, monospace; }
 .md pre { background: #1a1a1a; border: 1px solid #333; padding: 8px; overflow-x: auto; }
 .md pre code { background: none; padding: 0; }
@@ -115,3 +115,15 @@ a { color: #fff; }
 /* while answering, the sun is up with its rays out, hovered or not */
 #ask.busy .sun { transform: none; }
 #ask.busy .ray { stroke-dashoffset: 0; }
+/* message text size, set by the slider in the chat header */
+.msg { font-size: var(--msg-size, 14px); }
+#chat header { align-items: center; }
+#size { flex: 1; min-width: 60px; accent-color: #888; }
+#close { align-self: center; }
+/* a hairline track; the thumb keeps the browser's usual 16px */
+#size { appearance: none; height: 16px; margin: 0; background: transparent; cursor: pointer; }
+#size::-webkit-slider-runnable-track { height: 2px; background: #555; }
+#size::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -7px;
+       border: 0; border-radius: 50%; background: #888; }
+#size::-moz-range-track { height: 2px; background: #555; }
+#size::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #888; }

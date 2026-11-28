@@ -7,6 +7,8 @@ Flask, served by Tornado.
 
 ![The article list, an article and the chat pane with a summary from the model](screenshot.png)
 
+![The day/night map with satellites, ground tracks, reception ranges and the world clock](screenshot2.png)
+
 ## Features
 
 - Feed groups and feeds, article list and article, side by side. The list and

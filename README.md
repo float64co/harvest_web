@@ -22,11 +22,12 @@ Flask, served by Tornado.
   **Map** toggle and kept current over a websocket.
 
 The panel on the map's right side (open and close it with the tab on its edge)
-controls the satellite layers: the space
-station, its ground track and reception range, and other amateur satellites, each
-of which can be shown, hidden, tracked or given a range circle (also shown on
-hover). The range is everywhere the satellite is above the horizon. Orbital elements come from AMSAT, fetched only while a
-layer is on screen and cached in `~/.cache/harvest_web/`.
+controls the satellite layers: the space station, its ground track and reception
+range, and other amateur satellites, each of which can be shown, hidden, tracked
+or given a range circle (also shown on hover). Click a satellite's dot to turn
+its track and range on or off together. The range is everywhere the satellite is
+above the horizon. Orbital elements come from AMSAT, fetched only while a layer
+is on screen and cached in `~/.cache/harvest_web/`.
 
 ## Requirements
 

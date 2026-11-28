@@ -598,6 +598,19 @@ function hover(id) {
   drawFootprints();
 }
 
+// Clicking a dot turns its track and range on together, or both off.
+function toggleOrbit(id) {
+  const station = id === ISS;
+  const on = station
+    ? !(layers.issTrack && layers.issRange)
+    : !(layers.tracks.includes(id) && layers.ranges.includes(id));
+  hovered = null; // otherwise the hover range would hide that it went off
+  changeLayers(station ? { issTrack: on, issRange: on } : {
+    tracks: withOrWithout(layers.tracks, id, on),
+    ranges: withOrWithout(layers.ranges, id, on),
+  });
+}
+
 // Markers are moved rather than rebuilt, so a hovered name stays put.
 function drawSatellites() {
   const names = new Map(catalog.satellites.map((s) => [s.id, s.name]));
@@ -609,7 +622,8 @@ function drawSatellites() {
       marker = svgNode("g", id === ISS ? { class: "iss" } : {}, node("#satellites"));
       const dot = svgNode("circle", { r: id === ISS ? 1.7 : 1 }, marker);
       svgNode("title", {}, dot);
-      V$(dot).on("mouseenter", () => hover(id)).on("mouseleave", () => hover(null));
+      V$(dot).on("mouseenter", () => hover(id)).on("mouseleave", () => hover(null))
+        .on("click", () => toggleOrbit(id));
       svgNode("text", { x: 2.2, y: 0.8 }, marker);
       markers.set(id, marker);
     }

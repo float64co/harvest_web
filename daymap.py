@@ -18,7 +18,21 @@ def load_land():
     )
 
 
+def load_borders():
+    """Land borders between countries, as open lines."""
+    data = json.loads((Path(__file__).parent / "borders.geojson").read_text())
+    lines = []
+    for feature in data["features"]:
+        geometry = feature["geometry"]
+        if geometry["type"] == "LineString":
+            lines.append(geometry["coordinates"])
+        else:  # MultiLineString
+            lines.extend(geometry["coordinates"])
+    return "".join("M" + "L".join(xy(*pt) for pt in line) for line in lines)
+
+
 LAND = load_land()
+BORDERS = load_borders()
 
 
 def subsolar_point(when):
@@ -88,6 +102,8 @@ def render_svg(when):
         "<title>Day and night</title>"
         '<rect width="360" height="180" fill="#8a8a8a"/>'
         f'<path d="{LAND}" fill="#d0d0d0"/>'
+        f'<path d="{BORDERS}" fill="none" stroke="#666" stroke-width="0.15" '
+        'stroke-linejoin="round"/>'
         f'<path d="{grid}" stroke="#fff" stroke-opacity="0.2" stroke-width="0.2"/>'
         f"{shades}"
         "</svg>"

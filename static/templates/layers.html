@@ -1,0 +1,12 @@
+<h2>Layers</h2>
+<label><input type="checkbox" class="key" value="iss"{{#if iss}} checked{{/if}}> Space station (ISS)</label>
+<label class="sub"><input type="checkbox" class="key" value="issTrack"{{#if issTrack}} checked{{/if}}> Track</label>
+<label class="sub"><input type="checkbox" class="key" value="issRange"{{#if issRange}} checked{{/if}}> Reception range</label>
+<label><input type="checkbox" class="key" value="amateur"{{#if amateur}} checked{{/if}}> Amateur satellites</label>
+{{#if amateur}}
+<label class="sub"><input type="checkbox" class="key" value="labels"{{#if labels}} checked{{/if}}> Names</label>
+<div class="sub"><button type="button" class="all">All</button> <button type="button" class="none">None</button></div>
+<div class="sathead"><span class="name">Satellite</span><span>Track</span><span>Range</span></div>
+{{#each satellites}}<div class="sat"><label><input type="checkbox" class="show" value="{{id}}"{{#if on}} checked{{/if}}> {{name}}</label><input type="checkbox" class="track" value="{{id}}"{{#if tracked}} checked{{/if}} aria-label="Track {{name}}"><input type="checkbox" class="range" value="{{id}}"{{#if ranged}} checked{{/if}} aria-label="Reception range of {{name}}"></div>{{/each}}
+{{/if}}
+{{#if status}}<p class="note">{{status}}</p>{{/if}}

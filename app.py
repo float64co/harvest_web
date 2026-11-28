@@ -26,6 +26,7 @@ from tornado.iostream import StreamClosedError
 from tornado.wsgi import WSGIContainer
 
 import daymap
+import satellites
 import tools
 
 OLLAMA_URL = "http://127.0.0.1:11434"
@@ -36,6 +37,9 @@ ARTICLE_CHARS = 16000  # leaves room in the context for the conversation
 TOOL_CALLS = 4  # per question; after that the model has to answer
 HISTORY_CHARS = 36000  # earlier turns and tool results, beside the article
 MAP_SECONDS = 10  # static/app.js reconnects after 25s of silence
+SATELLITE_SECONDS = 2
+TRACK_SECONDS = 30
+MAX_TRACKS = 200
 
 app = Flask(__name__)
 
@@ -412,7 +416,8 @@ class ChatHandler(RequestHandler):
 
 
 class MapSocket(WebSocketHandler):
-    """The whole map on connect (so reconnecting resyncs), then moving shadows.
+    """The whole map on connect (so reconnecting resyncs), then moving shadows,
+    plus whichever satellite layers the page says it is showing.
 
     Tornado's default origin check rejects connections from other websites.
     """
@@ -423,12 +428,63 @@ class MapSocket(WebSocketHandler):
         return {}
 
     def open(self):
+        self.watch = {"iss": False, "amateur": False, "tracks": []}
+        self.catalog_sent = 0
+        self.tracks_due = 0.0
         svg = daymap.render_svg(datetime.now(timezone.utc))
         self.write_message({"svg": svg})
         self.clients.add(self)
 
     def on_close(self):
         self.clients.discard(self)
+
+    async def on_message(self, text):
+        """{"watch": {"iss": bool, "amateur": bool, "tracks": [ids]}}"""
+        try:
+            watch = json.loads(text)["watch"]
+            self.watch = {
+                "iss": watch["iss"] is True,
+                "amateur": watch["amateur"] is True,
+                "tracks": [int(n) for n in watch["tracks"][:MAX_TRACKS]],
+            }
+        except (ValueError, KeyError, TypeError):
+            return
+        if self.watching():
+            await asyncio.get_running_loop().run_in_executor(None, satellites.refresh)
+            self.tracks_due = 0.0
+            self.send_satellites(datetime.now(timezone.utc))
+
+    def watching(self):
+        return self.watch["iss"] or self.watch["amateur"]
+
+    def send_satellites(self, now):
+        message = {}
+        # error is included so a failed first download is still reported
+        state = (satellites.version, satellites.error)
+        if self.catalog_sent != state:
+            message["catalog"] = satellites.catalog()
+            self.catalog_sent = state
+        wanted = satellites.ids(self.watch["iss"], self.watch["amateur"])
+        message["positions"] = satellites.positions(wanted, now)
+        if now.timestamp() >= self.tracks_due:
+            message["tracks"] = {n: satellites.track(n, now)
+                                 for n in self.watch["tracks"] if n in wanted}
+            self.tracks_due = now.timestamp() + TRACK_SECONDS
+        try:
+            self.write_message(message)
+        except WebSocketClosedError:
+            self.clients.discard(self)
+
+    @classmethod
+    def broadcast_satellites(cls):
+        watchers = [client for client in cls.clients if client.watching()]
+        if not watchers:
+            return
+        if satellites.due():
+            asyncio.get_running_loop().run_in_executor(None, satellites.refresh)
+        now = datetime.now(timezone.utc)
+        for client in watchers:
+            client.send_satellites(now)
 
     @classmethod
     def broadcast(cls):
@@ -459,6 +515,7 @@ async def serve(host, port):
         (r".*", FallbackHandler, {"fallback": flask_app}),
     ], websocket_ping_interval=20).listen(port, host)
     PeriodicCallback(MapSocket.broadcast, MAP_SECONDS * 1000).start()
+    PeriodicCallback(MapSocket.broadcast_satellites, SATELLITE_SECONDS * 1000).start()
     print(f"http://{host}:{port}/", flush=True)
     await asyncio.Event().wait()
 

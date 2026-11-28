@@ -7,7 +7,7 @@
 // .append() as a string: all three parse HTML. Article HTML is only ever
 // rendered inside the script-less sandboxed iframe.
 
-const TEMPLATES = ["layout", "feeds", "articles", "meta", "message", "clock",
+const TEMPLATES = ["layout", "feeds", "articles", "meta", "message", "clock", "layers",
                    "frame", "blank-frame"];
 const template = {}; // name -> source, loaded before anything is drawn
 const view = {};     // name -> mounted Vertex.template
@@ -395,6 +395,7 @@ function showMap(show) {
   V$("#toggle").text(show ? "▲ Map" : "▼ Map").attr("aria-expanded", show);
   localStorage.showMap = show;
   if (!show) window.scrollTo(0, 0);
+  sendWatch();
 }
 
 const setChatWidth = (px) =>
@@ -449,6 +450,246 @@ function tick() {
   });
 }
 
+/* ── satellite layers ───────────────────────────────────────────────────── */
+
+const ISS = 25544;
+const SVG = "http://www.w3.org/2000/svg";
+// What the reader has chosen; remembered. Amateur satellites start switched off.
+const layers = { iss: true, issTrack: true, issRange: true, amateur: false,
+                 labels: false, hidden: [], tracks: [], ranges: [] };
+const EARTH_KM = 6371;
+const footprints = new Map(); // id -> its <g> on the overlay
+let hovered = null; // a satellite whose range shows while the pointer is on it
+let catalog = { satellites: [], fetched: null, error: "" };
+let positions = {};
+let tracks = {};
+const markers = new Map(); // id -> its <g> on the overlay
+
+const mapShown = () => V$("#sheet").hasClass("down");
+const visibleSatellite = (id) =>
+  id === ISS ? layers.iss : layers.amateur && !layers.hidden.includes(id);
+const trackedSatellite = (id) =>
+  visibleSatellite(id) && (id === ISS ? layers.issTrack : layers.tracks.includes(id));
+
+const rangedSatellite = (id) => visibleSatellite(id) &&
+  (id === hovered || (id === ISS ? layers.issRange : layers.ranges.includes(id)));
+
+// Tell the server what is on screen. Nothing, while the panes cover the map.
+function sendWatch() {
+  if (socket?.readyState !== WebSocket.OPEN) return;
+  const shown = mapShown();
+  const wanted = (layers.issTrack ? [ISS] : []).concat(layers.tracks);
+  socket.send(JSON.stringify({ watch: {
+    iss: shown && layers.iss,
+    amateur: shown && layers.amateur,
+    tracks: shown ? wanted.filter(trackedSatellite) : [],
+  } }));
+}
+
+function drawLayerControl() {
+  const age = catalog.fetched
+    ? `Orbital elements from AMSAT, fetched ${when(Date.parse(catalog.fetched) / 1000)}.`
+    : "";
+  const panel = node("#layers");
+  const top = panel.scrollTop;
+  const focused = document.activeElement;
+  const refocus = panel.contains(focused) && focused.value
+    ? `input.${focused.className}[value="${focused.value}"]` : null;
+  view.layers.update({
+    ...layers,
+    satellites: catalog.satellites.filter((s) => s.id !== ISS).map((s) => ({
+      ...s, on: !layers.hidden.includes(s.id), tracked: layers.tracks.includes(s.id),
+      ranged: layers.ranges.includes(s.id),
+    })),
+    status: catalog.error || age,
+  });
+  panel.scrollTop = top;
+  if (refocus) V$(refocus, panel).focus();
+}
+
+function svgNode(tag, attributes, parent) {
+  const made = document.createElementNS(SVG, tag);
+  for (const [name, value] of Object.entries(attributes)) made.setAttribute(name, value);
+  parent.append(made);
+  return made;
+}
+
+// A track breaks where it crosses the date line.
+function trackPath(points) {
+  let path = "";
+  let previous = null;
+  for (const [lon, lat] of points) {
+    const jump = previous === null || Math.abs(lon - previous) > 180;
+    path += `${jump ? "M" : "L"}${(lon + 180).toFixed(2)},${(90 - lat).toFixed(2)}`;
+    previous = lon;
+  }
+  return path;
+}
+
+function drawTracks() {
+  const group = node("#tracks");
+  group.replaceChildren();
+  for (const [id, points] of Object.entries(tracks)) {
+    if (!trackedSatellite(Number(id))) continue;
+    const d = trackPath(points);
+    svgNode("path", { class: "halo", d }, group);
+    svgNode("path", { class: "path", d }, group);
+  }
+}
+
+// Where a satellite is above the horizon, and so can be heard: a circle on the
+// globe around the point beneath it. Returns the SVG paths to fill and outline.
+function footprint([lon, lat, altitude]) {
+  const rad = Math.PI / 180;
+  const r = Math.acos(EARTH_KM / (EARTH_KM + altitude)); // angle at Earth's centre
+  const lat0 = lat * rad;
+  let points = [];
+  for (let i = 0; i < 180; i++) {
+    const bearing = i * 2 * rad;
+    const s = Math.sin(lat0) * Math.cos(r) + Math.cos(lat0) * Math.sin(r) * Math.cos(bearing);
+    const dlon = Math.atan2(Math.sin(bearing) * Math.sin(r) * Math.cos(lat0),
+                            Math.cos(r) - Math.sin(lat0) * s);
+    points.push([lon + dlon / rad, Math.asin(Math.max(-1, Math.min(1, s))) / rad]);
+  }
+  const path = (list, shift = 0) => "M" + list
+    .map(([x, y]) => `${(x + shift + 180).toFixed(2)},${(90 - y).toFixed(2)}`).join("L");
+
+  if (r / rad > 90 - Math.abs(lat)) {
+    // It reaches over a pole: the edge crosses the whole map, filled up to it.
+    points = points.map(([x, y]) => [((x + 540) % 360) - 180, y]).sort((a, b) => a[0] - b[0]);
+    const first = points[0];
+    const last = points[points.length - 1];
+    points = [[last[0] - 360, last[1]], ...points, [first[0] + 360, first[1]]];
+    const pole = lat < 0 ? -90 : 90;
+    const closed = [...points, [points[points.length - 1][0], pole], [points[0][0], pole]];
+    return { area: path(closed) + "Z", edge: path(points) };
+  }
+  // Otherwise a loop, repeated so that it wraps across the date line.
+  const loops = [-360, 0, 360].map((shift) => path(points, shift) + "Z").join("");
+  return { area: loops, edge: loops };
+}
+
+function drawFootprints() {
+  for (const [key, point] of Object.entries(positions)) {
+    const id = Number(key);
+    if (!rangedSatellite(id)) continue;
+    let group = footprints.get(id);
+    if (!group) {
+      group = svgNode("g", {}, node("#footprints"));
+      for (const part of ["area", "halo", "edge"]) svgNode("path", { class: part }, group);
+      footprints.set(id, group);
+    }
+    const { area, edge } = footprint(point);
+    const [areaPath, halo, edgePath] = group.children;
+    areaPath.setAttribute("d", area);
+    halo.setAttribute("d", edge);
+    edgePath.setAttribute("d", edge);
+  }
+  for (const [id, group] of footprints) {
+    if (!rangedSatellite(id) || !(id in positions)) {
+      group.remove();
+      footprints.delete(id);
+    }
+  }
+}
+
+function hover(id) {
+  hovered = id;
+  drawFootprints();
+}
+
+// Markers are moved rather than rebuilt, so a hovered name stays put.
+function drawSatellites() {
+  const names = new Map(catalog.satellites.map((s) => [s.id, s.name]));
+  for (const [key, [lon, lat, altitude]] of Object.entries(positions)) {
+    const id = Number(key);
+    if (!visibleSatellite(id)) continue;
+    let marker = markers.get(id);
+    if (!marker) {
+      marker = svgNode("g", id === ISS ? { class: "iss" } : {}, node("#satellites"));
+      const dot = svgNode("circle", { r: id === ISS ? 1.7 : 1 }, marker);
+      svgNode("title", {}, dot);
+      V$(dot).on("mouseenter", () => hover(id)).on("mouseleave", () => hover(null));
+      svgNode("text", { x: 2.2, y: 0.8 }, marker);
+      markers.set(id, marker);
+    }
+    const name = names.get(id) || String(id);
+    marker.setAttribute("transform", `translate(${lon + 180} ${90 - lat})`);
+    V$(marker).find("title").text(`${name} · ${altitude} km`);
+    V$(marker).find("text").text(id === ISS || layers.labels ? name : "");
+  }
+  for (const [id, marker] of markers) {
+    if (!visibleSatellite(id) || !(id in positions)) {
+      marker.remove();
+      markers.delete(id);
+    }
+  }
+}
+
+function satelliteMessage(message) {
+  if (message.catalog) {
+    catalog = message.catalog;
+    drawLayerControl();
+  }
+  positions = message.positions;
+  if (message.tracks) tracks = message.tracks;
+  drawFootprints();
+  drawSatellites();
+  drawTracks();
+}
+
+// The panel opens and closes from the tab on its edge; remembered.
+function showLayers(open) {
+  V$("#mapbox").toggleClass("layers-closed", !open);
+  const label = open ? "Close layers" : "Open layers";
+  V$("#layers-handle").text(open ? "▶" : "◀").attr("title", label)
+    .attr("aria-label", label).attr("aria-expanded", open);
+  localStorage.showLayers = open;
+}
+
+function changeLayers(changes) {
+  Object.assign(layers, changes);
+  localStorage.layers = JSON.stringify(layers);
+  drawLayerControl();
+  drawFootprints();
+  drawSatellites();
+  drawTracks();
+  sendWatch();
+}
+
+function restoreLayers() {
+  try {
+    const saved = JSON.parse(localStorage.layers);
+    for (const key of Object.keys(layers)) {
+      if (typeof saved[key] === typeof layers[key]) layers[key] = saved[key];
+    }
+  } catch {
+    // nothing saved yet
+  }
+}
+
+const withOrWithout = (list, id, include) =>
+  include ? [...new Set([...list, id])] : list.filter((other) => other !== id);
+
+function bindLayerControl() {
+  V$("#layers-handle").on("click", () =>
+    showLayers(V$("#mapbox").hasClass("layers-closed")));
+  V$("#layers")
+    .on("change", "input.key", function () { changeLayers({ [this.value]: this.checked }); })
+    .on("change", "input.show", function () {
+      changeLayers({ hidden: withOrWithout(layers.hidden, Number(this.value), !this.checked) });
+    })
+    .on("change", "input.track", function () {
+      changeLayers({ tracks: withOrWithout(layers.tracks, Number(this.value), this.checked) });
+    })
+    .on("change", "input.range", function () {
+      changeLayers({ ranges: withOrWithout(layers.ranges, Number(this.value), this.checked) });
+    })
+    .on("click", "button.all", () => changeLayers({ hidden: [] }))
+    .on("click", "button.none", () =>
+      changeLayers({ hidden: catalog.satellites.map((s) => s.id) }));
+}
+
 /* ── live map over a websocket ──────────────────────────────────────────── */
 
 const STALE_MS = 25000; // the server sends every 10s
@@ -463,7 +704,7 @@ function setStale(stale) {
 
 function dropSocket() {
   if (!socket) return;
-  socket.onmessage = socket.onclose = null;
+  socket.onopen = socket.onmessage = socket.onclose = null;
   socket.close();
   socket = null;
 }
@@ -477,11 +718,14 @@ function connectMap() {
   url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
   socket = new WebSocket(url);
   heard = Date.now();
+  socket.onopen = sendWatch;
   socket.onmessage = ({ data }) => {
     const message = JSON.parse(data);
     if (message.svg) {
       const svg = new DOMParser().parseFromString(message.svg, "image/svg+xml");
       node("#map").replaceChildren(document.adoptNode(svg.documentElement));
+    } else if (message.positions) {
+      satelliteMessage(message);
     } else {
       const paths = V$("#map .shade");
       message.shades.forEach((d, i) => paths.eq(i).attr("d", d));
@@ -580,7 +824,20 @@ async function start() {
   view.feeds = mount("feeds", node("#feeds"), { groups: [], error: "" });
   view.articles = mount("articles", node("#list"), list);
   view.clock = mount("clock", node("#clock"), { clocks: [] });
+  view.layers = mount("layers", node("#layers"), {});
+  svgNode("g", { id: "footprints" }, node("#overlay"));
+  svgNode("g", { id: "tracks" }, node("#overlay"));
+  svgNode("g", { id: "satellites" }, node("#overlay"));
+  restoreLayers();
+  drawLayerControl();
   bindEvents();
+  bindLayerControl();
+  showLayers(localStorage.showLayers !== "false");
+  // The clock wraps to more rows on narrow windows; the sidebar makes room.
+  if (window.ResizeObserver) {
+    new ResizeObserver(() => node("#mapbox").style.setProperty(
+      "--clock-height", `${node("#clock").offsetHeight}px`)).observe(node("#clock"));
+  }
 
   // Remembered settings. The slider keeps its value within range.
   showMap(localStorage.showMap === "true");

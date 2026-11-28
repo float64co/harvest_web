@@ -1,7 +1,12 @@
 <div id="mapbox">
+<div id="mapwrap">
   <div id="map" role="img" aria-label="World day/night map"></div>
+  <svg id="overlay" viewBox="0 0 360 180" preserveAspectRatio="none" aria-label="Satellites"></svg>
   <p id="stale">Map offline, reconnecting…</p>
-  <ul id="clock" aria-label="World clock"></ul>
+</div>
+<button type="button" id="layers-handle" aria-controls="layers"></button>
+<aside id="layers" aria-label="Map layers"></aside>
+<ul id="clock" aria-label="World clock"></ul>
 </div>
 <div id="sheet">
 <button id="toggle" aria-expanded="false">▼ Map</button>

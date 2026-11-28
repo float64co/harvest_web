@@ -18,8 +18,15 @@ Flask, served by Tornado.
   models that support tool calling.
 - The open article is in the address bar, so reload, bookmarks, Back and
   Forward work.
-- A monochrome day/night map with twilight bands and a world clock, behind the
+- A monochrome day/night map with country borders, twilight bands and a world clock, behind the
   **Map** toggle and kept current over a websocket.
+
+The panel on the map's right side (open and close it with the tab on its edge)
+controls the satellite layers: the space
+station, its ground track and reception range, and other amateur satellites, each
+of which can be shown, hidden, tracked or given a range circle (also shown on
+hover). The range is everywhere the satellite is above the horizon. Orbital elements come from AMSAT, fetched only while a
+layer is on screen and cached in `~/.cache/harvest_web/`.
 
 ## Requirements
 
@@ -30,7 +37,7 @@ Flask, served by Tornado.
 - These Python packages:
 
 ```bash
-pip install flask tornado ddgs lxml
+pip install flask tornado ddgs lxml sgp4
 ```
 
 ## Running
@@ -103,7 +110,9 @@ use your model, so think twice before changing `--host`.
 | `app.py`        | Server: startup, harvest proxy, chat, map socket   |
 | `tools.py`      | The model's search and page-reading tools          |
 | `daymap.py`     | Sun position and the map as SVG                    |
+| `satellites.py` | Satellite positions and ground tracks              |
 | `land.geojson`  | Natural Earth 1:110m land outlines (public domain) |
+| `borders.geojson` | Natural Earth 1:110m country borders (public domain) |
 | `static/`       | Page, styles, script and Markdown renderer         |
 | `static/templates/` | Mustache templates for each part of the page   |
 | `static/vertex.js`  | Vertex, the single-page app framework (vendored, from <http://float64.com/vertex.js>) |

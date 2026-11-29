@@ -39,9 +39,9 @@ body:not(:has(#sheet.down)) { overflow: hidden; }  /* no peeking at a covered ma
 #toggle { flex: none; border: 0; padding: 2px; }
 main { flex: 1; min-height: 0; display: grid;
        grid-template-rows: minmax(0, 1fr);
-       grid-template-columns: 220px 340px minmax(0, 1fr); }
-main.chatting { grid-template-columns: 200px 300px minmax(0, 1fr)
-       max(260px, min(var(--chat-width, 680px), calc(100vw - 700px))); }
+       grid-template-columns: 147px 340px minmax(0, 1fr); }
+main.chatting { grid-template-columns: 133px 300px minmax(0, 1fr)
+       max(260px, min(var(--chat-width, 680px), calc(100vw - 633px))); }
 #chat { position: relative; padding-left: 6px; }
 #resize { position: absolute; top: 0; bottom: 0; left: 0; width: 6px;
        background: var(--raised); cursor: col-resize; touch-action: none; }
@@ -138,13 +138,13 @@ a { color: var(--strong); }
 #chat header { align-items: center; }
 #size { flex: 1; min-width: 60px; accent-color: var(--muted); }
 #close { align-self: center; }
-/* a hairline track; the thumb keeps the browser's usual 16px */
+/* a hairline track; with a small round thumb */
 #size { appearance: none; height: 16px; margin: 0; background: transparent; cursor: pointer; }
 #size::-webkit-slider-runnable-track { height: 2px; background: var(--faint); }
-#size::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -7px;
+#size::-webkit-slider-thumb { appearance: none; width: 10.72px; height: 10.72px; margin-top: -4.36px;
        border: 0; border-radius: 50%; background: var(--muted); }
 #size::-moz-range-track { height: 2px; background: var(--faint); }
-#size::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--muted); }
+#size::-moz-range-thumb { width: 10.72px; height: 10.72px; border: 0; border-radius: 50%; background: var(--muted); }
 /* the model's replies; code in them stays Roboto Mono */
 .msg.md { font-family: "Google Sans Flex", Inter, system-ui, sans-serif; }
 /* the summary button: on hover the list writes itself out, like a reply arriving */

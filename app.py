@@ -523,7 +523,7 @@ async def serve(host, port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=5001)
+    parser.add_argument("--port", type=int, default=5000)
     parser.add_argument("--db", type=Path, default=Path.home() / ".harvest.db")
     parser.add_argument("--cert", type=Path, default=Path.home() / "cert",
                         help="the certificate harvest was started with")

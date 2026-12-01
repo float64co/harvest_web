@@ -60,13 +60,13 @@ Which Ollama model do you want to use?
 Model [1-2]:
 ```
 
-Then open <http://127.0.0.1:5001/>. The prompt needs an interactive terminal (or
+Then open <http://127.0.0.1:5000/>. The prompt needs an interactive terminal (or
 the answer piped in). To change model, restart.
 
 | Option   | Default          | Meaning                                  |
 |----------|------------------|------------------------------------------|
 | `--host` | `127.0.0.1`      | Address to listen on                     |
-| `--port` | `5001`           | Port to listen on                        |
+| `--port` | `5000`           | Port to listen on                        |
 | `--db`   | `~/.harvest.db`  | harvest's database, for its API key      |
 | `--cert` | `~/cert`         | The certificate harvest was started with |
 
